@@ -1,0 +1,27 @@
+services:
+  ollama:
+    image: ollama/ollama:0.6.8
+    volumes:
+      - models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  lab:
+    image: python:3.13.3-slim
+    env_file: ./env.rc
+    depends_on:
+      ollama:
+        condition: service_healthy
+    working_dir: /lab
+    volumes:
+      - ./config.toml:/lab/config.toml:ro
+      - ./check_model.py:/lab/check_model.py:ro
+      - ./agent.py:/lab/agent.py:ro
+      - ./fixtures/pages:/lab/fixtures/pages:ro
+    command: ["python", "check_model.py"]
+
+volumes:
+  models:

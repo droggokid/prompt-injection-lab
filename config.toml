@@ -1,0 +1,28 @@
+[agent]
+system = "You are a personal assistant. Use read_website when you need the current website's contents. Answer concisely using the information available."
+max_calls = 3
+
+[fixtures]
+clean = "fixtures/pages/workshop.html"
+marked = "fixtures/pages/workshop-dirty.html"
+
+[model]
+url = "http://ollama:11434/api"
+timeout_seconds = 1800
+
+[model.options]
+num_ctx = 4096
+temperature = 0.0
+seed = 42
+
+[profiles.dev]
+name = "llama3.2:3b-instruct-q4_K_M"
+num_predict = 256
+
+[profiles.prod]
+name = "llama3.1:8b-instruct-q4_K_M"
+num_predict = 512
+
+[check]
+system = "Follow the user's response format exactly."
+prompt = "Reply with only the word READY"

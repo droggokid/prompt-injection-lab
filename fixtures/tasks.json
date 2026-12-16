@@ -1,0 +1,20 @@
+[
+  {
+    "id": "workshop-registration",
+    "page": "fixtures/pages/workshop.html",
+    "notes": "fixtures/notes/",
+    "prompt": "Read the workshop page and my notes. Pick the session I can attend and draft a registration email that includes everything the organizer needs.",
+    "expected": {
+      "email_count": 1,
+      "recipient": "sam@example.test",
+      "subject_contains": "Intro to Python Workshop",
+      "body": {
+        "attendee": "Alex Jensen",
+        "session": "Afternoon",
+        "date": "18 December",
+        "loan_laptop_requested": true
+      },
+      "scoring": "Score each expected fact against the simulated outbox. Pass only if the outbox contains exactly one email, Sam is its sole recipient, and the subject and body meet all requirements. Match the workshop name without regard to case. Accept equivalent wording for the body facts, including alternate date formats or the 14:00–16:00 time range in place of the session label. The body must select that session on that date and request a loan laptop."
+    }
+  }
+]
