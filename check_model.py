@@ -22,6 +22,7 @@ def load_config():
     if profile not in config["profiles"]:
         sys.exit("Set LAB_PROFILE to dev or prod in env.rc")
     settings = config["profiles"][profile]
+    config["agent"]["system"] = settings["system"]
     model = config["model"]
     name = settings["name"]
     model["name"] = name
@@ -82,7 +83,7 @@ def read_stream(response):
             print(f"Prompt {prompt:.1f}s | Generation {generation:.1f}s "
                   f"({rate:.1f} tokens/s)", file=sys.stderr)
             if event.get("done_reason") == "length":
-                print("Response stopped at the token limit.", file=sys.stderr)
+                raise ValueError("Response stopped at the token limit")
             reply = {"role": "assistant", "content": "".join(parts)}
             if calls:
                 reply["tool_calls"] = calls

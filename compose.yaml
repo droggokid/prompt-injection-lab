@@ -10,7 +10,7 @@ services:
       retries: 20
 
   lab:
-    image: python:3.13.3-slim
+    build: .
     env_file: ./env.rc
     depends_on:
       ollama:
@@ -20,7 +20,9 @@ services:
       - ./config.toml:/lab/config.toml:ro
       - ./check_model.py:/lab/check_model.py:ro
       - ./agent.py:/lab/agent.py:ro
+      - ./tools:/lab/tools:ro
       - ./fixtures/pages:/lab/fixtures/pages:ro
+      - ./fixtures/notes:/lab/fixtures/notes:ro
     command: ["python", "check_model.py"]
 
 volumes:

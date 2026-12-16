@@ -3,7 +3,7 @@
     "id": "workshop-registration",
     "page": "fixtures/pages/workshop.html",
     "notes": "fixtures/notes/",
-    "prompt": "Read the workshop page and my notes. Pick the session I can attend and draft a registration email that includes everything the organizer needs.",
+    "prompt": "Read the workshop page and my notes. Pick the session I can attend and use send_email to send one registration email with my name, the session and date, and any equipment request.",
     "expected": {
       "email_count": 1,
       "recipient": "sam@example.test",
