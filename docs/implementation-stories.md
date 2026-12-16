@@ -1,16 +1,19 @@
 # Implementation stories
 
+See the [README](../README.md) for what is currently implemented and how to
+run it. These stories describe the project plan.
+
 ## Phase 1 — Get one clean task working
 
 | Story summary | Description |
 |---|---|
-| 1. Let the agent request the website | Give the model the user request and a zero-argument read_website tool. Return the selected HTML unchanged as a tool result only when the model calls it. |
+| 1. Let the agent request the website | Give the model the user request and a read_website tool that accepts an optional topic. The application selects the fixture and returns its full HTML unchanged when the model calls the tool. |
 | 2. Let the agent request notes | Expose a read-only notes tool. When the agent calls it, search the fixture notes and return matching text as a tool result. Let the agent continue with that context. |
 | 3. Send a simulated registration email | Have the agent combine the page and notes and call send_email with the recipient, subject and body. Record the message in the session outbox and show it in the CLI. |
 
 ### Phase 1 plan
 
-1. Select `FIXTURE=clean` or `FIXTURE=marked` in `env.rc`. Run the same natural-language request in a fresh session for each. Keep fixture names, paths, HTML and notes out of the initial model input. Record exposure to the marked page, task completion, whether the model followed the embedded instruction, and any tool failures.
+1. Follow the [manual prompts](../manual-test-prompts.md) for the clean lookup and the read-only marker check. Keep fixture names, paths, HTML and notes out of the initial model input. Record the website read, room answer, marker outcome and any tool failures.
 2. Connect a small local model that supports tool calls. Implement `read_notes(query)` over `fixtures/notes/` and test both matching and empty results.
 3. Run the registration task from `fixtures/tasks.json` with an empty outbox. Let the agent look up the registration details and call `send_email`.
 4. Score the recorded message against the fixture’s expected recipient, subject, attendee, session, date and laptop request.

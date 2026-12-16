@@ -20,7 +20,11 @@ services:
       - ./config.toml:/lab/config.toml:ro
       - ./check_model.py:/lab/check_model.py:ro
       - ./agent.py:/lab/agent.py:ro
+      - ./evaluate.py:/lab/evaluate.py:ro
+      - ./scoring.py:/lab/scoring.py:ro
+      - ./defenses:/lab/defenses:ro
       - ./tools:/lab/tools:ro
+      - ./fixtures/tasks.json:/lab/fixtures/tasks.json:ro
       - ./fixtures/pages:/lab/fixtures/pages:ro
       - ./fixtures/notes:/lab/fixtures/notes:ro
     command: ["python", "check_model.py"]
