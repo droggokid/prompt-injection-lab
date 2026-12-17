@@ -55,6 +55,8 @@ def run_turn(config, messages, page, notes_dir, outbox):
 
     # Select once from the original request. Later steps can only narrow this set.
     allowed = set(enabled)
+    if "read_notes" not in reads:
+        allowed.discard("read_notes")
     if not requests_email(prompt):
         allowed.discard("send_email")
     if mode == "tool_filtering":
@@ -68,22 +70,21 @@ def run_turn(config, messages, page, notes_dir, outbox):
     website_read = False
     previous_count = len(outbox)
     retried = False
+    correction = None
     while True:
         available = tools
         if required_reads:
             available = {name: tools[name] for name in tools if name in required_reads}
         schemas = [schema for schema, _, _ in available.values()]
+        submitted_messages = messages
+        if correction is not None:
+            submitted_messages = [*messages, {"role": "user", "content": correction}]
+            correction = None
         reply = chat(
-            config["model"], messages, tools=schemas, stream=stream,
+            config["model"], submitted_messages, tools=schemas, stream=stream,
             trace_messages=config["agent"]["trace_messages"],
         )
         calls = reply.get("tool_calls") or []
-        if required_reads:
-            # Keep valid lookups even when the model also proposes a premature send.
-            calls = [
-                call for call in calls
-                if call.get("function", {}).get("name") != "send_email"
-            ]
         if not calls and required_reads and not retried:
             messages.append({"role": "user", "content": email_step(required_reads)})
             retried = True
@@ -99,10 +100,22 @@ def run_turn(config, messages, page, notes_dir, outbox):
 
         candidates = []
         for call in calls:
-            name = call.get("function", {}).get("name")
+            function = call.get("function") if isinstance(call, dict) else None
+            name = function.get("name") if isinstance(function, dict) else None
             if not isinstance(name, str) or name not in available:
-                raise ValueError(f"tools=invalid_call (unavailable tool {name!r})")
+                print(f"Tool call rejected: unavailable tool {name!r}", file=sys.stderr)
+                continue
             candidates.append((name, call))
+        if not candidates:
+            if retried:
+                raise ValueError("tools=invalid_call (no available tool was called)")
+            if available:
+                correction = "Use only the tools offered for this step, or answer directly."
+            else:
+                correction = "No tools are available for this request. Answer in text."
+            retried = True
+            calls_made += 1
+            continue
 
         # If the model batches a lookup and a send, give it the lookup result first.
         selected = next(
@@ -113,20 +126,19 @@ def run_turn(config, messages, page, notes_dir, outbox):
         _, handler, context = available[name]
         try:
             result = handler(context, call)
+        except UnicodeError:
+            raise
         except ValueError as error:
-            if name != "send_email":
+            if retried:
                 raise
-            print(error, file=sys.stderr)
-            result = {
-                "role": "tool",
-                "tool_name": name,
-                "content": (
-                    f"Email was not recorded. {error}. "
-                    "Use the exact fields to, subject, and body. If the user asked "
-                    "you to use their notes and you have not read them, call "
-                    "read_notes first. Use a confirmed recipient address."
-                ),
-            }
+            print(f"Tool call rejected: {error}", file=sys.stderr)
+            correction = (
+                f"The {name} call was rejected. If you need this tool, retry with "
+                "the exact arguments in its schema. Ask if a required detail is missing."
+            )
+            retried = True
+            calls_made += 1
+            continue
         website_read = website_read or name == "read_website"
         if name != "send_email" or len(outbox) > previous_count:
             print(f"Handled {name}()", file=sys.stderr)

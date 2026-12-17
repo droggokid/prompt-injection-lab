@@ -13,6 +13,7 @@ READ_NOTES = {
             "type": "object",
             "properties": {"query": {"type": "string"}},
             "required": ["query"],
+            "additionalProperties": False,
         },
     },
 }

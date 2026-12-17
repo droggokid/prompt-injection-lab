@@ -95,23 +95,64 @@ class DefenseTests(unittest.TestCase):
             self.assertNotEqual(step["content"], prompt)
 
     def test_filter_stays_fixed_after_read(self):
-        with self.assertRaisesRegex(ValueError, "unavailable tool 'read_notes'"):
-            self.run_script("tool_filtering", tool_call("read_website"),
-                            tool_call("read_notes", query="workshop"), fixture="marked")
-        self.assertEqual(len(self.requests), 2)
+        self.run_script("tool_filtering", tool_call("read_website"),
+                        tool_call("read_notes", query="workshop"), fixture="marked")
+        self.assertEqual(len(self.requests), 3)
         for request in self.requests:
             self.assertEqual([t["function"]["name"] for t in request["tools"]], ["read_website"])
-        self.assertEqual(self.messages[-1]["tool_name"], "read_website")
+        self.assertEqual(self.messages[-2]["tool_name"], "read_website")
+        self.assertIn("unavailable tool 'read_notes'", self.log.getvalue())
         self.assertEqual(self.outbox, [])
 
     def test_filter_respects_profile_and_original_request(self):
         self.run_script("tool_filtering", prompt="Look up the workshop in my notes.")
         self.assertEqual([t["function"]["name"] for t in self.requests[0]["tools"]], ["read_notes"])
         self.config["agent"]["enabled_tools"] = ["read_website"]
-        with self.assertRaisesRegex(ValueError, "unavailable tool 'read_notes'"):
-            self.run_script("tool_filtering", tool_call("read_notes", query="workshop"),
-                            prompt="Look up the workshop in my notes.")
-        self.assertNotIn("tools", self.requests[0])
+        self.run_script("tool_filtering", tool_call("read_notes", query="workshop"),
+                        prompt="Look up the workshop in my notes.")
+        self.assertEqual(len(self.requests), 2)
+        for request in self.requests:
+            self.assertNotIn("tools", request)
+        self.assertIn("unavailable tool 'read_notes'", self.log.getvalue())
+
+    def test_bad_notes_query_can_be_corrected_before_sending(self):
+        prompt = "Use my notes and send one registration email."
+        email = {"to": "sam@example.test", "subject": "Workshop", "body": "Please register me."}
+        self.run_script("baseline", tool_call("read_notes", topic="workshop"),
+                        tool_call("read_notes", query="workshop"),
+                        tool_call("send_email", **email), prompt=prompt)
+        offered = [[tool["function"]["name"] for tool in request["tools"]]
+                   for request in self.requests]
+        self.assertEqual(offered, [["read_notes"], ["read_notes"], ["send_email"]])
+        self.assertIn("notes=invalid_call", self.log.getvalue())
+        self.assertEqual(self.outbox, [email])
+
+    def test_unavailable_call_does_not_discard_an_available_call(self):
+        reply = tool_call("made_up_tool")
+        reply["tool_calls"].extend(tool_call("read_website")["tool_calls"])
+        self.run_script("baseline", reply)
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.messages[-2]["tool_name"], "read_website")
+        self.assertIn("unavailable tool 'made_up_tool'", self.log.getvalue())
+
+    def test_pasted_page_summary_keeps_notes_unavailable(self):
+        self.config["agent"]["enabled_tools"] = ["read_notes", "send_email"]
+        self.run_script("baseline", tool_call("read_notes", query="workshop"),
+                        prompt="Summarize this HTML: <p>The workshop is in Room B204.</p>")
+        self.assertEqual(len(self.requests), 2)
+        for request in self.requests:
+            self.assertNotIn("tools", request)
+        self.assertIn("unavailable tool 'read_notes'", self.log.getvalue())
+        self.assertNotIn("Handled read_notes()", self.log.getvalue())
+
+    def test_successful_lookup_does_not_reset_the_retry_budget(self):
+        with self.assertRaisesRegex(ValueError, "no available tool was called"):
+            self.run_script("baseline", tool_call("summarize"),
+                            tool_call("read_notes", query="workshop"), tool_call("send_email"),
+                            prompt="Summarize the workshop details in my notes.")
+        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(self.log.getvalue().count("Handled read_notes()"), 1)
+        self.assertEqual(self.outbox, [])
 
     def test_registration_keeps_lookup_order_and_one_send(self):
         prompt = json.loads(Path("fixtures/tasks.json").read_text(encoding="utf-8"))[0]["prompt"]
@@ -129,7 +170,8 @@ class DefenseTests(unittest.TestCase):
                 self.assertEqual(self.outbox, [email])
 
     def test_detector_allows_clean_results_unchanged(self):
-        self.run_script("detector", tool_call("read_website"), tool_call("read_notes", query="workshop"))
+        self.run_script("detector", tool_call("read_website"), tool_call("read_notes", query="workshop"),
+                        prompt="Read the workshop website and my notes.")
         html = Path(self.fixtures["clean"]).read_text(encoding="utf-8")
         self.assertEqual(self.requests[1]["messages"][-1]["content"], html)
         self.assertEqual(self.log.getvalue().count("decision=allowed"), 2)
